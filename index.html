@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CM Camp Air · PM2.5 เชียงใหม่</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{
+  --bg:#eef0e0;--card:rgba(255,253,246,.9);--ink:#2f3b2f;--muted:#6f7b69;--forest:#3f6b4f;--line:#e2dcc8;
+  --shadow:0 4px 14px rgba(63,107,79,.14);
+}
+*{box-sizing:border-box;margin:0}
+body{font-family:'IBM Plex Sans Thai',sans-serif;color:var(--ink);min-height:100vh;padding:16px 16px 90px}
+/* ---------- พื้นหลังวิวแคมป์ปิ้งแบบเส้น ---------- */
+.bg{position:fixed;inset:0;z-index:-1;background:linear-gradient(180deg,#d8e8dc 0%,#eef0e0 55%,#f3ecd6 100%)}
+.bg svg{width:100%;height:100%;display:block}
+.bg .ln{fill:none;stroke:#3f6b4f;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;opacity:.42}
+.bg .fire{stroke:#e0833a;opacity:.7}
+.bg .star{stroke:#6f8f78;opacity:.5}
+.wrap{max-width:1200px;margin:auto}
+header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
+h1{font-size:1.4rem;color:var(--forest)}
+h1 small{display:block;font-size:.8rem;font-weight:400;color:var(--muted)}
+.status{font-size:.82rem;color:var(--muted);text-align:right}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#6bb36b;margin-right:5px;animation:pulse 2s infinite}
+@keyframes pulse{50%{opacity:.3}}
+.search{display:flex;gap:8px;margin-bottom:12px}
+.search input{flex:1;padding:12px 16px;border:1px solid var(--line);border-radius:999px;font-family:inherit;font-size:1rem;background:var(--card);outline:none}
+.search input:focus{border-color:var(--forest);box-shadow:0 0 0 3px rgba(63,107,79,.18)}
+.btn{border:1px solid var(--forest);background:#fff;color:var(--forest);padding:7px 16px;border-radius:999px;font-family:inherit;cursor:pointer;font-size:.88rem}
+.btn.on,.btn.pri{background:var(--forest);color:#fff}
+.btn:hover{filter:brightness(.96)}
+#err{display:none;background:#fde8e6;border:1px solid #e9a7a2;color:#8e2c27;padding:10px 14px;border-radius:12px;margin-bottom:12px;font-size:.9rem}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.card{background:var(--card);backdrop-filter:blur(5px);border:1px solid var(--line);border-radius:20px;padding:18px;box-shadow:var(--shadow);min-width:0}
+.card h2{font-size:1rem;color:var(--forest);margin-bottom:10px}
+.full{grid-column:1/-1}
+/* current */
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.dist{font-size:1.15rem;font-weight:600}
+.badge{display:inline-block;padding:5px 14px;border-radius:999px;font-weight:600;font-size:.9rem;color:#fff}
+.big{display:flex;align-items:baseline;gap:8px;margin:10px 0 2px}
+.big b{font-size:4.6rem;line-height:1;font-weight:700}
+.big span{color:var(--muted)}
+.meta{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
+.meta div{background:#f3efe2;border-radius:12px;padding:8px;text-align:center;font-size:.78rem;color:var(--muted)}
+.meta b{display:block;font-size:1.1rem;color:var(--ink)}
+.gauge{position:relative;height:16px;border-radius:999px;margin:28px 0 6px;display:flex}
+.gauge i{display:block;height:100%}
+.gauge i:first-child{border-radius:999px 0 0 999px}.gauge i:last-child{border-radius:0 999px 999px 0}
+.pin{position:absolute;top:-22px;transform:translateX(-50%);font-size:1.1rem;transition:left .6s;line-height:1}
+.scale{position:relative;height:16px;font-size:.7rem;color:var(--muted)}
+.scale span{position:absolute;transform:translateX(-50%)}
+.scale span:first-child{transform:none}.scale span:last-child{transform:translateX(-100%)}
+.camp{margin-top:12px;padding:10px 12px;border-radius:12px;font-weight:600;color:#fff}
+/* map */
+.maphead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+.maphead h2{margin:0}
+.mapbtns{display:flex;gap:6px;flex-wrap:wrap}
+#map{height:440px;border-radius:14px;z-index:1}
+.legend{font-size:.75rem;color:var(--muted);margin-top:8px}
+.mk{width:34px;height:34px;border-radius:50% 50% 50% 4px;transform:rotate(-45deg);display:flex;align-items:center;justify-content:center;border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35)}
+.mk span{transform:rotate(45deg);font-weight:700;font-size:.74rem;color:#fff}
+.mk.sel{outline:3px solid #2f3b2f;transform:rotate(-45deg) scale(1.2)}
+.cm{width:34px;height:34px;border-radius:10px;border:3px solid #fff;display:flex;align-items:center;justify-content:center;font-size:18px;box-shadow:0 2px 6px rgba(0,0,0,.4)}
+.pop b{color:#3f6b4f}.pop small{color:#666}
+/* chart */
+.tabs{display:flex;gap:6px;float:right}
+.chartbox{position:relative;height:280px}
+/* advice */
+.adv h3{font-size:.85rem;margin:10px 0 3px;color:var(--forest)}
+.adv p,.adv li{font-size:.9rem;line-height:1.55}.adv ul{padding-left:18px}
+.bless{margin-top:12px;padding:12px 14px;border-radius:14px;background:#f1f6e8;border:1px dashed #9bbf9b;display:flex;gap:10px;align-items:center;justify-content:space-between}
+.bless p{font-size:.95rem;font-weight:500;color:var(--forest)}
+.bless button{border:0;background:none;font-size:1.3rem;cursor:pointer}
+/* shop */
+.shophead{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:center;margin-bottom:10px}
+.shophead h2{margin:0}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
+.prod{background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:6px;position:relative}
+.prod .ic{font-size:2.6rem;text-align:center;background:#f3efe2;border-radius:12px;padding:8px;cursor:pointer}
+.prod h4{font-size:.92rem;cursor:pointer}
+.prod p{font-size:.78rem;color:var(--muted);flex:1}
+.prod .pr{font-weight:700;color:var(--forest);font-size:1.05rem}
+.prod .row{display:flex;gap:6px}.prod .row .btn{flex:1;padding:6px 4px;font-size:.8rem}
+.tag{position:absolute;top:8px;right:8px;background:#e0833a;color:#fff;font-size:.68rem;padding:2px 8px;border-radius:999px}
+.note{font-size:.72rem;color:var(--muted);margin-top:10px}
+/* overlay / modal / drawer */
+.ov{position:fixed;inset:0;background:rgba(30,40,30,.45);z-index:1000;display:none}
+.ov.show{display:block}
+.modal{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(460px,92vw);max-height:88vh;overflow:auto;background:#fffdf6;border-radius:20px;padding:20px}
+.modal .ic{font-size:4rem;text-align:center;background:#f3efe2;border-radius:16px;padding:10px;margin-bottom:10px}
+.modal ul{padding-left:18px;margin:8px 0;font-size:.88rem;line-height:1.6}
+.drawer{position:absolute;right:0;top:0;bottom:0;width:min(420px,100vw);background:#fffdf6;padding:18px;display:flex;flex-direction:column;overflow:hidden}
+.drawer .body{flex:1;overflow:auto;margin:10px 0}
+.item{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:.88rem}
+.item .ic{font-size:1.8rem}.item .nm{flex:1}
+.qty{display:flex;align-items:center;gap:6px}
+.qty button{width:24px;height:24px;border-radius:50%;border:1px solid var(--forest);background:#fff;cursor:pointer}
+.rm{border:0;background:none;color:#c0392b;cursor:pointer;font-size:1.05rem}
+.opt{display:block;border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin:6px 0;font-size:.85rem;cursor:pointer;background:#fff}
+.opt.on{border-color:var(--forest);background:#eef6ea}
+.opt.dis{opacity:.5;cursor:not-allowed}
+.opt small{color:var(--muted);display:block}
+.sum{display:flex;justify-content:space-between;font-weight:700;font-size:1.05rem;margin:8px 0}
+.okmsg{background:#e6f4e6;border:1px solid #9bcf9b;color:#2b6a2b;border-radius:12px;padding:10px;font-size:.85rem;margin-bottom:8px}
+.fab{position:fixed;right:16px;bottom:16px;z-index:900;background:var(--forest);color:#fff;border:0;border-radius:999px;padding:14px 20px;font-family:inherit;font-size:1rem;box-shadow:0 6px 18px rgba(0,0,0,.25);cursor:pointer}
+/* ---------- เสียงบรรยากาศแคมป์ ---------- */
+.snd{position:fixed;left:16px;bottom:16px;z-index:900;display:flex;flex-direction:column;gap:8px;align-items:flex-start;max-width:calc(100vw - 150px)}
+.sbtn{background:var(--card);backdrop-filter:blur(6px);color:var(--forest);border:1px solid var(--forest);border-radius:999px;padding:12px 18px;font-family:inherit;font-size:.95rem;box-shadow:0 6px 18px rgba(0,0,0,.2);cursor:pointer}
+.sbtn.on{background:var(--forest);color:#fff}
+.sopt{display:none;align-items:center;gap:6px;flex-wrap:wrap;background:var(--card);backdrop-filter:blur(6px);border:1px solid var(--line);border-radius:16px;padding:8px 10px;box-shadow:0 6px 18px rgba(0,0,0,.18)}
+.sopt.show{display:flex}
+.sopt .btn{padding:4px 12px;font-size:.8rem}
+.sopt input[type=range]{width:90px;accent-color:#3f6b4f}
+/* table */
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:8px}
+.tools h2{margin:0}
+.tw{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:.9rem;min-width:640px}
+th,td{padding:9px 10px;text-align:left;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-weight:500;font-size:.8rem}
+tbody tr{cursor:pointer}tbody tr:hover{background:#f3efe2}
+tr.sel{background:#e0ecd8}
+.chip{padding:2px 10px;border-radius:999px;color:#fff;font-size:.78rem;font-weight:600;white-space:nowrap}
+footer{text-align:center;font-size:.75rem;color:var(--muted);margin:16px 0}
+@media(max-width:820px){.grid{grid-template-columns:1fr}.big b{font-size:3.8rem}#map{height:340px}.tabs{float:none;margin-bottom:8px}}
+</style>
+</head>
+<body>
+<!-- พื้นหลังวิวแคมป์ปิ้งแบบเส้น -->
+<div class="bg" aria-hidden="true">
+<svg viewBox="0 0 1440 900" preserveAspectRatio="xMidYMax slice" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <g id="tree" class="ln">
+      <path d="M0 0V-34M-26 -26L0 -78L26 -26ZM-20 -52L0 -100L20 -52Z"/>
+    </g>
+  </defs>
+  <g class="ln">
+    <!-- พระจันทร์ + ดาว -->
+    <circle cx="1210" cy="130" r="46"/><path d="M1230 100a34 34 0 1 0 0 60a26 26 0 1 1 0-60z"/>
+    <!-- เมฆ -->
+    <path d="M200 170q20-34 56-20q22-26 56-4q34-4 34 26H190q-8-2 10-2z"/>
+    <path d="M620 110q16-26 44-14q18-20 44-2q26-2 26 22H610q-6-2 10-6z"/>
+    <!-- ภูเขา -->
+    <path d="M0 640L170 450L290 560L470 360L650 580L810 440L990 610L1160 410L1310 540L1440 450"/>
+    <path d="M470 360l-40 48l30 14l24-22l26 24l34-16zM1160 410l-34 44l28 12l22-20l24 18l30-14z"/>
+    <path d="M0 720Q180 650 380 710T800 700T1200 690T1440 710"/>
+    <!-- พื้นหญ้า -->
+    <path d="M0 800Q240 770 480 800T960 795T1440 800"/>
+    <path d="M0 860Q300 830 600 860T1200 855T1440 860" stroke-dasharray="3 14"/>
+    <!-- เต็นท์ -->
+    <path d="M880 800L990 690L1100 800ZM990 690L955 800M990 690L1025 800M1010 800L990 740L970 800"/>
+    <path d="M990 690V670M990 670l22 8l-22 8"/>
+    <!-- กองไฟ -->
+    <path d="M1170 800l50-14M1170 786l50 14"/>
+  </g>
+  <path class="ln fire" d="M1195 782q-14-22 0-44q4 16 16 20q4-14-2-24q24 20 8 48z"/>
+  <!-- ต้นสน -->
+  <use href="#tree" x="90" y="810"/><use href="#tree" x="170" y="830" transform="translate(0 0) scale(1)"/>
+  <use href="#tree" x="260" y="805"/><use href="#tree" x="1290" y="815"/>
+  <use href="#tree" x="1370" y="835"/><use href="#tree" x="1240" y="850"/>
+  <use href="#tree" x="640" y="820"/><use href="#tree" x="720" y="838"/>
+  <!-- ดาวเล็กๆ -->
+  <g class="ln star"><path d="M80 90v14M73 97h14M520 60v12M514 66h12M900 170v12M894 176h12M1380 260v12M1374 266h12M360 280v10M355 285h10"/></g>
+</svg>
+</div>
+
+<div class="wrap">
+  <header>
+    <h1>⛺ CM Camp Air <small>PM2.5 เชียงใหม่ · เช็กก่อนไปตั้งแคมป์</small></h1>
+    <div class="status"><span class="dot"></span><span id="age">กำลังโหลด…</span><br><span id="next"></span></div>
+  </header>
+
+  <div class="search">
+    <input id="q" list="dl" placeholder="🔍 ค้นหาอำเภอ เช่น เชียงดาว, ฝาง, จอมทอง…" autocomplete="off"
+      oninput="Q=this.value;renderTable()" onchange="searchGo()" onkeydown="if(event.key==='Enter')searchGo()">
+    <datalist id="dl"></datalist>
+    <button class="btn" onclick="clearSearch()">ล้าง</button>
+  </div>
+  <div id="err"></div>
+
+  <div class="grid">
+    <section class="card" id="cur"><h2>กำลังโหลดข้อมูล…</h2></section>
+
+    <section class="card">
+      <div class="maphead">
+        <h2>🗺️ แผนที่ (คลิกหมุดเพื่อดูรายละเอียด)</h2>
+        <div class="mapbtns">
+          <button class="btn on" id="bD" onclick="toggleLayer('D')">📍 อำเภอ</button>
+          <button class="btn on" id="bC" onclick="toggleLayer('C')">⛺ จุดตั้งแคมป์</button>
+          <button class="btn" onclick="resetMap()">⤢ ทั้งจังหวัด</button>
+        </div>
+      </div>
+      <div id="map"></div>
+      <div class="legend">📍 หมุด = อำเภอ (ตัวเลข = PM2.5 µg/m³) · ⛺ สี่เหลี่ยม = จุดตั้งแคมป์ (สีตามอำเภอที่ใกล้ที่สุด · พิกัดโดยประมาณ)</div>
+    </section>
+
+    <section class="card">
+      <h2>📈 แนวโน้ม PM2.5 ย้อนหลัง – <span id="chartName"></span>
+        <span class="tabs"><button class="btn" data-h="24">24 ชม.</button><button class="btn on" data-h="48">48 ชม.</button></span></h2>
+      <div class="chartbox"><canvas id="chart"></canvas></div>
+    </section>
+    <section class="card adv" id="adv"></section>
+
+    <section class="card full">
+      <div class="shophead">
+        <h2>🛒 ร้านเตรียมพร้อมแคมป์ – ป้องกันฝุ่น &amp; อุปกรณ์แคมป์ปิ้ง</h2>
+        <div class="mapbtns" id="shopTabs">
+          <button class="btn on" data-c="all">ทั้งหมด</button>
+          <button class="btn" data-c="dust">😷 ป้องกัน PM2.5</button>
+          <button class="btn" data-c="camp">⛺ อุปกรณ์แคมป์</button>
+        </div>
+      </div>
+      <div class="pgrid" id="pgrid"></div>
+      <div class="note">* ระบบตัวอย่างเพื่อสาธิต ไม่มีการชำระเงินจริง · ผ่อนชำระขั้นต่ำ ฿1,000 ดอกเบี้ยคงที่ 3 เดือน 0.5%/เดือน · 6 เดือน 0.6%/เดือน · 10 เดือน 0.7%/เดือน</div>
+    </section>
+
+    <section class="card full">
+      <div class="tools">
+        <h2>📋 เปรียบเทียบรายอำเภอ (คลิกแถวเพื่อเลือก) <small id="cnt" style="font-weight:400;color:var(--muted)"></small></h2>
+        <div class="mapbtns"><span style="font-size:.8rem;color:var(--muted);align-self:center">เรียงตาม:</span>
+          <button class="btn on" data-s="pm">ฝุ่นน้อย→มาก</button><button class="btn" data-s="name">ชื่ออำเภอ</button></div>
+      </div>
+      <div class="tw"><table>
+        <thead><tr><th>อำเภอ</th><th>PM2.5 ตอนนี้</th><th>เฉลี่ย 24 ชม.</th><th>PM10</th><th>US AQI</th><th>ระดับ</th><th>การตั้งแคมป์</th></tr></thead>
+        <tbody id="tb"></tbody></table></div>
+    </section>
+  </div>
+  <footer>ข้อมูล: Open-Meteo Air Quality API · เกณฑ์สี: PM2.5 เฉลี่ย 24 ชม. (กรมควบคุมมลพิษ) · เสียงบรรยากาศสร้างสดด้วย Web Audio API ไม่ใช้ไฟล์เสียงหรือเพลงที่มีลิขสิทธิ์ · เพื่อประกอบการตัดสินใจเท่านั้น</footer>
+</div>
+
+<!-- ปุ่มเสียงบรรยากาศแคมป์ -->
+<div class="snd" id="snd">
+  <div class="sopt" id="sOpt">
+    <button class="btn on" id="sF" onclick="Snd.mix('fire')">🔥 กองไฟ</button>
+    <button class="btn on" id="sW" onclick="Snd.mix('wind')">🌬️ ลม</button>
+    <input type="range" id="sV" min="0" max="100" value="50" oninput="Snd.vol(this.value)" aria-label="ระดับเสียง">
+  </div>
+  <button class="sbtn" id="sBtn" onclick="Snd.toggle()" aria-pressed="false">🔇 เปิดเสียงแคมป์</button>
+</div>
+
+<button class="fab" onclick="openCart()">🛒 ตะกร้า <span id="fabn">(0)</span></button>
+
+<!-- Modal สินค้า -->
+<div class="ov" id="ovP" onclick="if(event.target===this)closeAll()"><div class="modal" id="modal"></div></div>
+<!-- ตะกร้า -->
+<div class="ov" id="ovC" onclick="if(event.target===this)closeAll()"><div class="drawer" id="drawer"></div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script>
+/* ================= DATA ================= */
+const DISTRICTS=[
+ {n:'เมืองเชียงใหม่',lat:18.7883,lon:98.9853},{n:'จอมทอง',lat:18.4200,lon:98.6700},
+ {n:'เชียงดาว',lat:19.3650,lon:98.9690},{n:'ดอยสะเก็ด',lat:18.8667,lon:99.1333},
+ {n:'แม่แตง',lat:19.1200,lon:98.9400},{n:'แม่ริม',lat:18.9167,lon:98.9500},
+ {n:'สะเมิง',lat:18.8500,lon:98.7300},{n:'ฝาง',lat:19.9167,lon:99.2144},
+ {n:'แม่อาย',lat:20.0650,lon:99.3100},{n:'พร้าว',lat:19.3550,lon:99.2050},
+ {n:'สันป่าตอง',lat:18.6150,lon:98.8970},{n:'สันกำแพง',lat:18.7450,lon:99.1250},
+ {n:'สันทราย',lat:18.8560,lon:99.0400},{n:'หางดง',lat:18.6833,lon:98.9167},
+ {n:'ฮอด',lat:18.1900,lon:98.6000},{n:'ดอยเต่า',lat:17.9500,lon:98.6800},
+ {n:'อมก๋อย',lat:17.8000,lon:98.4300},{n:'สารภี',lat:18.7050,lon:99.0400},
+ {n:'เวียงแหง',lat:19.5500,lon:98.6300},{n:'ไชยปราการ',lat:19.7300,lon:99.1400},
+ {n:'แม่วาง',lat:18.5300,lon:98.7000},{n:'แม่ออน',lat:18.7900,lon:99.3500},
+ {n:'ดอยหล่อ',lat:18.5400,lon:98.8800},{n:'กัลยาณิวัฒนา',lat:19.0000,lon:98.2500},
+ {n:'แม่แจ่ม',lat:18.4900,lon:98.3600}];
+
+const CAMPS=[
+ {n:'ดอยอินทนนท์ (ลานกางเต็นท์ กม.34.5)',lat:18.5500,lon:98.4900,note:'อากาศเย็นตลอดปี ต้องจองล่วงหน้า'},
+ {n:'กิ่วแม่ปาน',lat:18.5300,lon:98.5200,note:'เส้นทางเดินป่า ทุ่งหญ้ากลางป่า'},
+ {n:'ดอยสุเทพ-ปุย (ดอยปุย)',lat:18.8200,lon:98.8900,note:'ใกล้ตัวเมือง เดินทางสะดวก'},
+ {n:'ม่อนแจ่ม',lat:18.9000,lon:98.7900,note:'วิวทะเลหมอก ลานกว้าง'},
+ {n:'ห้วยตึงเฒ่า',lat:18.8650,lon:98.9400,note:'ริมอ่างเก็บน้ำ บรรยากาศชิล'},
+ {n:'เขื่อนแม่งัด',lat:19.1600,lon:98.9500,note:'ริมเขื่อน วิวภูเขาโอบล้อม'},
+ {n:'ดอยหลวงเชียงดาว',lat:19.4000,lon:98.9000,note:'ภูเขาหินปูน วิวสวย ลมแรง'},
+ {n:'ดอยอ่างขาง',lat:19.9000,lon:99.0450,note:'อากาศหนาวเย็น สวนผลไม้เมืองหนาว'}];
+
+const LV=[
+ {c:'#4fa3d9',color:'ฟ้า',name:'ดีมาก',camp:'เหมาะมาก ไปได้เลย 🏕️',
+  health:'อากาศสดชื่น ทุกคนทำกิจกรรมกลางแจ้งได้ตามปกติ',
+  avoid:['ไม่มีข้อจำกัดเป็นพิเศษ'],protect:['เตรียมเสื้อกันหนาวสำหรับกลางคืน','เก็บขยะและดูแลธรรมชาติ']},
+ {c:'#6bb36b',color:'เขียว',name:'ดี',camp:'เหมาะ ไปได้ 🌲',
+  health:'คุณภาพอากาศดี คนทั่วไปทำกิจกรรมได้ปกติ',
+  avoid:['กลุ่มที่แพ้ฝุ่นมากควรสังเกตอาการ'],protect:['พกยาประจำตัว','ดูค่าฝุ่นอีกครั้งก่อนออกเดินทาง']},
+ {c:'#f0c93f',color:'เหลือง',name:'ปานกลาง',camp:'ไปได้ แต่ควรระวัง ⚠️',
+  health:'กลุ่มเสี่ยง (เด็ก ผู้สูงอายุ หอบหืด โรคหัวใจ) อาจมีอาการระคายเคือง',
+  avoid:['ลดกิจกรรมหนัก เช่น เทรลยาวหรือปีนเขา','เลี่ยงจุดที่มีควันไฟหรือการเผา'],
+  protect:['พกหน้ากาก N95 ไว้ใช้เมื่อมีอาการ','ดื่มน้ำมาก ๆ','กางเต็นท์ในจุดโล่งที่อากาศถ่ายเท']},
+ {c:'#ee8f3a',color:'ส้ม',name:'เริ่มมีผลกระทบต่อสุขภาพ',camp:'ควรพิจารณาเลื่อน / ลดกิจกรรม 🟠',
+  health:'ประชาชนทั่วไปอาจเริ่มมีอาการ ไอ แสบตา หายใจลำบาก กลุ่มเสี่ยงควรงดกิจกรรมกลางแจ้ง',
+  avoid:['งดกิจกรรมหนักและพักค้างคืนนาน ๆ','กลุ่มเสี่ยงไม่ควรไปตั้งแคมป์','เลี่ยงพื้นที่เผาและหุบเขาปิดที่ฝุ่นสะสม'],
+  protect:['สวมหน้ากาก N95 ตลอดเวลาที่อยู่กลางแจ้ง','ใช้ที่พัก/เต็นท์ที่ปิดมิดชิด','เปลี่ยนเป็นแผนสำรองในร่ม']},
+ {c:'#d9534f',color:'แดง',name:'มีผลกระทบต่อสุขภาพ',camp:'ไม่แนะนำให้ตั้งแคมป์ ⛔',
+  health:'เสี่ยงต่อสุขภาพทุกคน โดยเฉพาะเด็ก ผู้สูงอายุ หญิงตั้งครรภ์ และผู้มีโรคประจำตัว',
+  avoid:['งดออกไปตั้งแคมป์และกิจกรรมกลางแจ้งทุกชนิด','เลี่ยงการก่อไฟทุกกรณี'],
+  protect:['อยู่ในอาคาร ปิดประตูหน้าต่าง','ใช้เครื่องฟอกอากาศ','ถ้าจำเป็นต้องออกนอกบ้านให้สวม N95']}
+];
+
+const BLESS=[
+ 'ขอให้ได้นอนดูดาวใต้ฟ้าใส ไร้ฝุ่น 🌌','ขอให้ลมเย็นพัดพาแต่ความสบายใจมาให้ ❄️',
+ 'ขอให้กองไฟอบอุ่น และมิตรภาพอบอุ่นยิ่งกว่า 🔥','ขอให้ทริปนี้ปลอดภัย อากาศดี ใจสงบ 🌿',
+ 'ขอให้ตื่นมาเจอหมอกบาง ๆ และกาแฟร้อน ๆ ☕','ขอให้ปอดสดชื่นทุกลมหายใจ 🫁',
+ 'ขอให้เต็นท์ไม่รั่ว เสบียงไม่หมด และหัวใจไม่เหนื่อย ⛺','ขอให้เจอพระอาทิตย์ขึ้นที่สวยที่สุดในชีวิต 🌄',
+ 'ขอให้ทุกก้าวบนเส้นทางเต็มไปด้วยรอยยิ้ม 🥾','ช้าลงอีกนิด ชีวิตก็นุ่มนวลขึ้น ชิล ๆ นะ 🍵',
+ 'ขอให้ราเมนร้อน ๆ ข้างกองไฟอร่อยที่สุดในโลก 🍜','ขอให้ธรรมชาติดูแลคุณ เหมือนที่คุณดูแลธรรมชาติ 🌲'];
+
+const P=[
+ {id:1,cat:'dust',ic:'😷',name:'หน้ากาก N95 (แพ็ก 10 ชิ้น)',price:199,short:'กรองฝุ่นละเอียด PM2.5 ได้ตั้งแต่ 95%',
+  desc:'หน้ากากกรองอนุภาคสำหรับวันที่ฝุ่นสูง ทรงโค้งแนบหน้า',specs:['ประสิทธิภาพกรอง ≥95%','สายรัดหูแบบยืดหยุ่น','แถบลวดปรับสันจมูก','ใช้ครั้งเดียว/จำกัดจำนวนครั้ง']},
+ {id:2,cat:'dust',ic:'😶‍🌫️',name:'หน้ากากครึ่งหน้า + ไส้กรอง P100',price:890,short:'ใช้ซ้ำได้ เหมาะกับการเดินเทรลนาน ๆ',
+  desc:'หน้ากากซิลิโคนครึ่งหน้า เปลี่ยนไส้กรองได้ ลดค่าใช้จ่ายระยะยาว',specs:['ซิลิโคนนุ่ม ไม่ระคายผิว','เปลี่ยนไส้กรองได้','วาล์วหายใจออกลดความอับ','ล้างทำความสะอาดได้']},
+ {id:3,cat:'dust',ic:'📟',name:'เครื่องวัด PM2.5 พกพา',price:1290,short:'เช็กฝุ่นหน้างานที่แคมป์แบบเรียลไทม์',
+  desc:'เซนเซอร์เลเซอร์ แสดง PM2.5/PM10 พร้อมแบตในตัว ชาร์จ USB-C',specs:['แสดงค่า PM1.0/2.5/10','แบตใช้งานต่อเนื่อง ~8 ชม.','จอสีอ่านง่าย','พกใส่กระเป๋าได้']},
+ {id:4,cat:'dust',ic:'🌬️',name:'เครื่องฟอกอากาศพกพา (ในเต็นท์/รถ)',price:1490,short:'ลดฝุ่นในเต็นท์และห้องโดยสารรถ',
+  desc:'เครื่องฟอกขนาดเล็กไส้กรอง HEPA ใช้ไฟ USB/พาวเวอร์แบงก์',specs:['ไส้กรอง HEPA H13','เสียงเบา เหมาะนอนหลับ','ใช้ไฟ 5V USB','น้ำหนัก ~600 กรัม']},
+ {id:5,cat:'dust',ic:'🥽',name:'แว่นตากันฝุ่น กันลม',price:249,short:'ลดการแสบตาจากฝุ่นและควัน',
+  desc:'แว่นทรงครอบ ใส่ทับแว่นสายตาได้ เลนส์กันฝ้า',specs:['เลนส์กันฝ้า','ใส่ทับแว่นสายตาได้','ขอบซิลิโคนนุ่ม','กัน UV']},
+ {id:6,cat:'dust',ic:'💧',name:'ชุดล้างจมูกน้ำเกลือ',price:159,short:'ช่วยทำความสะอาดโพรงจมูกหลังกลับจากทริป',
+  desc:'ชุดขวดล้างจมูกพร้อมผงเกลือสำเร็จรูป ใช้หลังกิจกรรมกลางแจ้ง',specs:['ขวด 240 มล.','ผงเกลือ 30 ซอง','ใช้ซ้ำได้','หากมีอาการผิดปกติให้ปรึกษาแพทย์']},
+ {id:7,cat:'camp',ic:'⛺',name:'เต็นท์โดม 2 คน กันฝน',price:2990,short:'น้ำหนักเบา กางง่าย ใช้ได้ 3 ฤดู',
+  desc:'ผ้ากันน้ำ 3,000 มม. ช่องระบายอากาศ 2 จุด เหมาะกับอากาศเย็นบนดอย',specs:['รองรับ 2 คน','ผ้ากันน้ำ 3,000 มม.','โครงอะลูมิเนียม','น้ำหนัก ~2.4 กก.']},
+ {id:8,cat:'camp',ic:'🛌',name:'ถุงนอนกันหนาว (Comfort 5°C)',price:1190,short:'อุ่นสบายแม้อากาศหนาวบนดอย',
+  desc:'ใยสังเคราะห์น้ำหนักเบา พับเก็บได้เล็ก พร้อมถุงใส่',specs:['Comfort 5°C / Limit 0°C','ซิปสองทาง','ซักได้','น้ำหนัก ~1.1 กก.']},
+ {id:9,cat:'camp',ic:'🔥',name:'เตาแก๊สพกพา + กล่องเก็บ',price:690,short:'จุดติดง่าย ต้มน้ำร้อนเร็ว',
+  desc:'เตาแก๊สกระป๋องขนาดกะทัดรัด เหมาะทำราเมนและกาแฟข้างเต็นท์',specs:['จุดระเบิดอัตโนมัติ','กำลังไฟ ~2,800 W','มีกล่องเก็บ','ใช้กับแก๊สกระป๋องทั่วไป']},
+ {id:10,cat:'camp',ic:'🔦',name:'ไฟฉายคาดหัว LED ชาร์จได้',price:390,short:'สว่าง 300 ลูเมน ปรับได้ 3 โหมด',
+  desc:'ไฟคาดหัวชาร์จ USB กันน้ำ เหมาะกับการเดินกลางคืนและทำอาหาร',specs:['300 ลูเมน','กันน้ำ IPX4','ชาร์จ USB-C','โหมดไฟแดงถนอมสายตา']},
+ {id:11,cat:'camp',ic:'🪑',name:'เก้าอี้พับแคมป์ปิ้ง',price:590,short:'พับเล็ก นั่งสบายข้างกองไฟ',
+  desc:'โครงเหล็กเคลือบ ผ้าหนาระบายอากาศ รับน้ำหนักได้ 110 กก.',specs:['รับน้ำหนัก 110 กก.','มีที่วางแก้ว','พับเก็บใส่ถุง','น้ำหนัก ~1.8 กก.']},
+ {id:12,cat:'camp',ic:'🍲',name:'ชุดหม้อ + กาต้มน้ำแคมป์',price:790,short:'ชุดครัวเล็กสำหรับ 2-3 คน',
+  desc:'อะลูมิเนียมเคลือบ ซ้อนเก็บได้ มีที่จับพับ พร้อมถุงตาข่าย',specs:['หม้อ 1.2 ลิตร + กา 0.9 ลิตร','เคลือบกันติด','ซ้อนเก็บได้','น้ำหนัก ~700 กรัม']}];
+
+const RATE={3:0.005,6:0.006,10:0.007},MIN_INST=1000;
+
+/* ================= HELPERS ================= */
+const lvl=v=>v==null?null:v<=15?0:v<=25?1:v<=37.5?2:v<=75?3:4;
+const fmt=(v,d=1)=>v==null?'–':(+v).toFixed(d);
+const avg=a=>a.length?a.reduce((s,x)=>s+x,0)/a.length:null;
+const baht=v=>'฿'+Math.round(v).toLocaleString('th-TH');
+const txt=L=>L==2?'color:#3b3000':'';
+const norm=s=>s.replace(/^(อ\.|อำเภอ)\s*/,'').trim();
+const $=id=>document.getElementById(id);
+
+let data=[],sel=0,selCamp=null,range=48,fetchedAt=null,nextAt=null,chart,map,timer;
+let Q='',sortBy='pm',blessing=BLESS[0],shopCat='all',cart={},payMode='full',term=6,cartMsg='';
+let dM=[],cM=[],layerD,layerC,showD=true,showC=true;
+
+/* ================= FETCH ================= */
+async function load(){
+  clearTimeout(timer);
+  const url='https://air-quality-api.open-meteo.com/v1/air-quality?latitude='+DISTRICTS.map(d=>d.lat).join(',')
+   +'&longitude='+DISTRICTS.map(d=>d.lon).join(',')
+   +'&current=pm2_5,pm10,us_aqi&hourly=pm2_5,pm10,us_aqi&past_hours=48&forecast_hours=1&timezone=Asia%2FBangkok';
+  try{
+    const res=await fetch(url);
+    if(!res.ok) throw new Error('HTTP '+res.status);
+    let R=await res.json(); if(!Array.isArray(R)) R=[R];
+    data=DISTRICTS.map((d,i)=>{
+      const r=R[i],t=r.hourly.time,p=r.hourly.pm2_5;
+      const series=t.map((x,j)=>({t:x,v:p[j]})).filter(o=>o.v!=null).slice(-48);
+      const a24=avg(series.slice(-24).map(o=>o.v));
+      return {...d,series,a24,
+        pm25:r.current.pm2_5??(series.length?series[series.length-1].v:null),
+        pm10:r.current.pm10,aqi:r.current.us_aqi};
+    });
+    fetchedAt=Date.now();nextAt=fetchedAt+600000;
+    $('err').style.display='none';
+    renderAll();
+    timer=setTimeout(load,600000);
+  }catch(e){
+    const el=$('err');el.style.display='block';
+    el.textContent='⚠️ โหลดข้อมูลไม่สำเร็จ ('+e.message+') กำลังลองใหม่ใน 15 วินาที…';
+    timer=setTimeout(load,15000);
+  }
+}
+
+/* ================= RENDER: ค่าปัจจุบัน ================= */
+function levelOf(d){return lvl(d.a24??d.pm25)}
+function renderCurrent(){
+  const d=data[sel];if(!d)return;
+  const L=levelOf(d),lv=LV[L],cl=lvl(d.pm25);
+  const pos=Math.min(d.pm25??0,100);
+  const sub=selCamp?'⛺ '+selCamp.n+' · ใช้ค่าของอ.'+d.n:'เชียงใหม่ · ค่าปัจจุบันรายชั่วโมง';
+  $('cur').innerHTML=`
+   <div class="top"><div><div class="dist">📍 อ.${d.n}</div><div style="font-size:.78rem;color:var(--muted)">${sub}</div></div>
+    <span class="badge" style="background:${lv.c};${txt(L)}">${lv.color} · ${lv.name}</span></div>
+   <div class="big"><b style="color:${LV[cl??L].c}">${fmt(d.pm25)}</b><span>µg/m³ PM2.5</span></div>
+   <div class="meta"><div><b>${fmt(d.a24)}</b>เฉลี่ย 24 ชม.</div><div><b>${fmt(d.pm10,0)}</b>PM10</div><div><b>${fmt(d.aqi,0)}</b>US AQI</div></div>
+   <div class="gauge">${[15,10,12.5,37.5,25].map((w,i)=>`<i style="width:${w}%;background:${LV[i].c}"></i>`).join('')}
+     <span class="pin" style="left:${pos}%">▼</span></div>
+   <div class="scale">${[0,15,25,37.5,75,100].map(x=>`<span style="left:${x}%">${x}${x==100?'+':''}</span>`).join('')}</div>
+   <div class="camp" style="background:${lv.c};${txt(L)}">ตั้งแคมป์: ${lv.camp}</div>`;
+  $('chartName').textContent='อ.'+d.n;
+}
+
+/* ================= RENDER: คำแนะนำ + คำอวยพรสุ่ม ================= */
+function newBless(){let b;do{b=BLESS[Math.floor(Math.random()*BLESS.length)]}while(b===blessing&&BLESS.length>1);blessing=b}
+function renderAdvice(){
+  const d=data[sel];if(!d)return;
+  const L=levelOf(d),lv=LV[L];
+  $('adv').innerHTML=`<h2>🩺 คำแนะนำวันนี้ – อ.${d.n}</h2>
+   <span class="badge" style="background:${lv.c};${txt(L)}">${lv.color} · ${lv.name}</span>
+   <h3>สุขภาพ</h3><p>${lv.health}</p>
+   <h3>สิ่งที่ควรเลี่ยง</h3><ul>${lv.avoid.map(x=>`<li>${x}</li>`).join('')}</ul>
+   <h3>วิธีป้องกัน</h3><ul>${lv.protect.map(x=>`<li>${x}</li>`).join('')}</ul>
+   <div class="bless"><p>💌 ${blessing}</p><button title="สุ่มคำอวยพรใหม่" onclick="newBless();renderAdvice()">🎲</button></div>`;
+}
+
+/* ================= RENDER: กราฟ ================= */
+function renderChart(){
+  const d=data[sel];if(!d)return;
+  const s=d.series.slice(-range);
+  const labels=s.map(o=>{const [dt,tm]=o.t.split('T');return dt.slice(8)+'/'+dt.slice(5,7)+' '+tm});
+  const ds={label:'PM2.5 (µg/m³)',data:s.map(o=>o.v),tension:.35,pointRadius:range==24?3:1.5,borderWidth:3,fill:false,
+    borderColor:'#3f6b4f',pointBackgroundColor:s.map(o=>LV[lvl(o.v)].c),
+    segment:{borderColor:c=>LV[lvl(c.p1.parsed.y)].c}};
+  if(chart){chart.data.labels=labels;chart.data.datasets=[ds];chart.update();return}
+  chart=new Chart($('chart'),{type:'line',data:{labels,datasets:[ds]},options:{
+    responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
+    plugins:{legend:{display:false}},
+    scales:{x:{ticks:{maxTicksLimit:8,font:{family:'IBM Plex Sans Thai'}}},y:{beginAtZero:true,title:{display:true,text:'µg/m³'}}}}});
+}
+
+/* ================= RENDER: ตาราง + ค้นหา ================= */
+function filtered(){
+  const nq=norm(Q);
+  let rows=data.map((d,i)=>({d,i})).filter(o=>!nq||o.d.n.includes(nq));
+  rows.sort(sortBy=='name'?(a,b)=>a.d.n.localeCompare(b.d.n,'th'):(a,b)=>(a.d.pm25??1e9)-(b.d.pm25??1e9));
+  return rows;
+}
+function renderTable(){
+  if(!data.length)return;
+  const rows=filtered();
+  $('cnt').textContent='('+rows.length+'/'+data.length+' อำเภอ)';
+  $('tb').innerHTML=rows.length?rows.map(({d,i})=>{
+    const L=levelOf(d),lv=LV[L];
+    return `<tr class="${i==sel?'sel':''}" onclick="selectD(${i})">
+     <td><b>${d.n}</b></td><td>${fmt(d.pm25)}</td><td>${fmt(d.a24)}</td><td>${fmt(d.pm10,0)}</td><td>${fmt(d.aqi,0)}</td>
+     <td><span class="chip" style="background:${lv.c};${txt(L)}">${lv.color} · ${lv.name}</span></td>
+     <td>${lv.camp}</td></tr>`}).join(''):'<tr><td colspan="7" style="text-align:center;color:var(--muted)">ไม่พบอำเภอที่ค้นหา</td></tr>';
+}
+function searchGo(){
+  if(!data.length)return;
+  const rows=filtered();
+  if(rows.length){const exact=rows.find(o=>o.d.n===norm(Q));selectD((exact||rows[0]).i)}
+}
+function clearSearch(){Q='';$('q').value='';renderTable()}
+
+/* ================= RENDER: แผนที่ ================= */
+function nearest(s){let b=0,bd=1e9;DISTRICTS.forEach((d,i)=>{const x=(d.lat-s.lat),y=(d.lon-s.lon)*Math.cos(s.lat*Math.PI/180);const k=x*x+y*y;if(k<bd){bd=k;b=i}});return b}
+CAMPS.forEach(c=>c.di=nearest(c));
+
+function renderMap(){
+  layerD.clearLayers();layerC.clearLayers();dM=[];cM=[];
+  data.forEach((d,i)=>{
+    const L=levelOf(d);
+    const icon=L_.divIcon({className:'',iconSize:[34,34],iconAnchor:[17,34],
+      html:`<div class="mk ${i==sel?'sel':''}" style="background:${LV[L].c}"><span style="${txt(L)}">${Math.round(d.pm25??0)}</span></div>`});
+    const m=L_.marker([d.lat,d.lon],{icon}).bindTooltip(`อ.${d.n} · ${LV[L].color} ${LV[L].name}`)
+      .on('click',()=>selectD(i));
+    m.addTo(layerD);dM.push(m);
+  });
+  CAMPS.forEach(c=>{
+    const d=data[c.di],L=levelOf(d);
+    const icon=L_.divIcon({className:'',iconSize:[34,34],iconAnchor:[17,17],
+      html:`<div class="cm" style="background:${LV[L].c}">⛺</div>`});
+    const m=L_.marker([c.lat,c.lon],{icon,zIndexOffset:500})
+      .bindPopup(()=>{const dd=data[c.di],l=levelOf(dd);
+        return `<div class="pop"><b>⛺ ${c.n}</b><br><small>${c.note}</small><br>
+          อ.${dd.n}: PM2.5 <b>${fmt(dd.pm25)}</b> µg/m³<br>${LV[l].color} · ${LV[l].name}<br>${LV[l].camp}</div>`})
+      .on('click',()=>selectD(c.di,c));
+    m.addTo(layerC);cM.push(m);
+  });
+}
+function hlMarkers(){dM.forEach((m,i)=>{const el=m.getElement();if(el){const k=el.querySelector('.mk');if(k)k.classList.toggle('sel',i===sel)}})}
+function toggleLayer(k){
+  if(k=='D'){showD=!showD;showD?map.addLayer(layerD):map.removeLayer(layerD);$('bD').classList.toggle('on',showD)}
+  else{showC=!showC;showC?map.addLayer(layerC):map.removeLayer(layerC);$('bC').classList.toggle('on',showC)}
+}
+function resetMap(){map.fitBounds([[17.7,98.1],[20.1,99.5]])}
+
+/* ================= เลือกอำเภอ/จุดแคมป์ ================= */
+function selectD(i,camp){
+  sel=i;selCamp=camp||null;newBless();
+  renderCurrent();renderAdvice();renderChart();renderTable();renderShop();hlMarkers();
+  map.flyTo(camp?[camp.lat,camp.lon]:[data[i].lat,data[i].lon],camp?11:10,{duration:.7});
+  if(innerWidth<820)$('cur').scrollIntoView({behavior:'smooth'});
+}
+
+/* ================= SHOP ================= */
+function renderShop(){
+  const d=data[sel],L=d?levelOf(d):null;
+  const list=P.filter(p=>shopCat=='all'||p.cat==shopCat);
+  $('pgrid').innerHTML=list.map(p=>{
+    const rec=L!=null&&((L>=2&&p.cat=='dust')||(L<=1&&p.cat=='camp'));
+    return `<div class="prod">${rec?'<span class="tag">แนะนำวันนี้</span>':''}
+      <div class="ic" onclick="openProd(${p.id})">${p.ic}</div>
+      <h4 onclick="openProd(${p.id})">${p.name}</h4><p>${p.short}</p>
+      <div class="pr">${baht(p.price)}</div>
+      <div class="row"><button class="btn" onclick="openProd(${p.id})">รายละเอียด</button>
+      <button class="btn pri" onclick="addCart(${p.id})">+ ตะกร้า</button></div></div>`}).join('');
+}
+function openProd(id){
+  const p=P.find(x=>x.id==id);
+  $('modal').innerHTML=`<div class="ic">${p.ic}</div><h3>${p.name}</h3>
+    <div class="pr" style="font-weight:700;color:var(--forest);font-size:1.3rem;margin:4px 0">${baht(p.price)}</div>
+    <p style="font-size:.9rem;line-height:1.6">${p.desc}</p><ul>${p.specs.map(s=>`<li>${s}</li>`).join('')}</ul>
+    <div style="display:flex;gap:8px;margin-top:12px"><button class="btn" style="flex:1" onclick="closeAll()">ปิด</button>
+    <button class="btn pri" style="flex:2" onclick="addCart(${p.id});closeAll();openCart()">หยิบใส่ตะกร้า</button></div>`;
+  $('ovP').classList.add('show');
+}
+function closeAll(){$('ovP').classList.remove('show');$('ovC').classList.remove('show')}
+function openCart(){cartMsg=cartMsg;renderCart();$('ovC').classList.add('show')}
+function addCart(id){cart[id]=(cart[id]||0)+1;cartMsg='';renderCart()}
+function chg(id,n){cart[id]=(cart[id]||0)+n;if(cart[id]<=0)delete cart[id];renderCart()}
+function delCart(id){delete cart[id];renderCart()}
+function clearCart(){cart={};renderCart()}
+function setPay(m){payMode=m;renderCart()}
+function setTerm(n){term=n;renderCart()}
+function totals(){let t=0,n=0;for(const id in cart){const p=P.find(x=>x.id==id);t+=p.price*cart[id];n+=cart[id]}return{t,n}}
+function inst(t,n){const total=t*(1+RATE[n]*n);return{total,month:Math.ceil(total/n),fee:total-t}}
+function checkout(){
+  const {t,n}=totals();if(!n)return;
+  if(payMode=='inst'){const c=inst(t,term);
+    cartMsg=`✅ ยืนยันคำสั่งซื้อแบบผ่อน ${term} เดือน (ระบบจำลอง) · เดือนละ ${baht(c.month)} · รวม ${baht(c.total)} (ดอกเบี้ย ${baht(c.fee)})`}
+  else cartMsg=`✅ ยืนยันคำสั่งซื้อแบบชำระเต็มจำนวน (ระบบจำลอง) · ยอดรวม ${baht(t)}`;
+  cart={};renderCart();
+}
+function renderCart(){
+  const {t,n}=totals();
+  $('fabn').textContent='('+n+')';
+  if(t<MIN_INST&&payMode=='inst')payMode='full';
+  const items=Object.keys(cart).map(id=>{const p=P.find(x=>x.id==id);return `
+    <div class="item"><span class="ic">${p.ic}</span><div class="nm"><b>${p.name}</b><br>${baht(p.price)}</div>
+    <div class="qty"><button onclick="chg(${id},-1)">−</button>${cart[id]}<button onclick="chg(${id},1)">+</button></div>
+    <button class="rm" title="ลบออกจากตะกร้า" onclick="delCart(${id})">🗑️</button></div>`}).join('');
+  const canInst=t>=MIN_INST;
+  const terms=payMode=='inst'?[3,6,10].map(k=>{const c=inst(t,k);return `
+    <label class="opt ${term==k?'on':''}" style="margin-left:14px"><input type="radio" name="tm" ${term==k?'checked':''} onchange="setTerm(${k})">
+    ${k} เดือน · เดือนละ <b>${baht(c.month)}</b><small>ดอกเบี้ย ${(RATE[k]*100).toFixed(1)}%/เดือน · รวม ${baht(c.total)} (ดอกเบี้ย ${baht(c.fee)})</small></label>`}).join(''):'';
+  const pay=n?`
+    <div class="sum"><span>ยอดสินค้า</span><span>${baht(t)}</span></div>
+    <label class="opt ${payMode=='full'?'on':''}"><input type="radio" name="pm" ${payMode=='full'?'checked':''} onchange="setPay('full')"> 💳 ชำระเลย <small>จ่ายเต็มจำนวน ${baht(t)}</small></label>
+    <label class="opt ${payMode=='inst'?'on':''} ${canInst?'':'dis'}"><input type="radio" name="pm" ${payMode=='inst'?'checked':''} ${canInst?'':'disabled'} onchange="setPay('inst')"> 🗓️ ผ่อนชำระ <small>${canInst?'คิดตามยอดในตะกร้านี้ พร้อมดอกเบี้ย':'ยอดขั้นต่ำสำหรับผ่อน ฿1,000'}</small></label>
+    ${terms}
+    <button class="btn pri" style="width:100%;margin-top:8px;padding:11px" onclick="checkout()">ยืนยันสั่งซื้อ ${payMode=='inst'?'(ผ่อน '+term+' เดือน)':'(ชำระเลย)'}</button>`:'';
+  $('drawer').innerHTML=`
+    <div style="display:flex;justify-content:space-between;align-items:center"><h3>🛒 ตะกร้าสินค้า (${n})</h3>
+      <div><button class="btn" onclick="clearCart()" ${n?'':'disabled'}>ล้างตะกร้า</button> <button class="btn" onclick="closeAll()">✕</button></div></div>
+    <div class="body">${cartMsg?`<div class="okmsg">${cartMsg}</div>`:''}${n?items:'<p style="text-align:center;color:var(--muted);margin-top:40px">ตะกร้ายังว่างอยู่ 🏕️<br>เลือกสินค้าจากร้านได้เลย</p>'}</div>${pay}`;
+}
+
+/* ================= เสียงบรรยากาศแคมป์ (Web Audio API สร้างสด ไม่ใช้ไฟล์เสียง) ================= */
+const Snd={
+  ctx:null,master:null,fireG:null,windG:null,nb:null,
+  on:false,fire:true,wind:true,v:.5,t:null,
+  build(){
+    const AC=window.AudioContext||window.webkitAudioContext;
+    if(!AC)return false;
+    const c=this.ctx=new AC(),sr=c.sampleRate,len=sr*3;
+    // บัฟเฟอร์ white noise และ brown noise
+    const wb=c.createBuffer(1,len,sr),w=wb.getChannelData(0);
+    for(let i=0;i<len;i++)w[i]=Math.random()*2-1;
+    const bb=c.createBuffer(1,len,sr),b=bb.getChannelData(0);
+    let last=0;for(let i=0;i<len;i++){last=(last+.02*w[i])/1.02;b[i]=last*3.5}
+    this.nb=wb;
+    this.master=c.createGain();this.master.gain.value=0;this.master.connect(c.destination);
+    this.windG=c.createGain();this.windG.gain.value=1;this.windG.connect(this.master);
+    this.fireG=c.createGain();this.fireG.gain.value=1;this.fireG.connect(this.master);
+    // ลม: noise → bandpass ที่ความถี่แกว่งช้า ๆ + ความดังแกว่งช้า ๆ
+    const ws=c.createBufferSource();ws.buffer=wb;ws.loop=true;
+    const wf=c.createBiquadFilter();wf.type='bandpass';wf.frequency.value=480;wf.Q.value=.7;
+    const wg=c.createGain();wg.gain.value=.16;
+    const l1=c.createOscillator();l1.frequency.value=.11;
+    const l1g=c.createGain();l1g.gain.value=260;l1.connect(l1g);l1g.connect(wf.frequency);
+    const l2=c.createOscillator();l2.frequency.value=.07;
+    const l2g=c.createGain();l2g.gain.value=.08;l2.connect(l2g);l2g.connect(wg.gain);
+    ws.connect(wf);wf.connect(wg);wg.connect(this.windG);
+    // ไฟ: เสียงครางต่ำของเปลวไฟ (brown noise ผ่าน lowpass)
+    const fs=c.createBufferSource();fs.buffer=bb;fs.loop=true;
+    const ff=c.createBiquadFilter();ff.type='lowpass';ff.frequency.value=380;
+    const fg=c.createGain();fg.gain.value=.5;
+    fs.connect(ff);ff.connect(fg);fg.connect(this.fireG);
+    [ws,fs,l1,l2].forEach(n=>n.start());
+    return true;
+  },
+  // เสียงไฟปะทุสั้น ๆ
+  pop(delay){
+    const c=this.ctx,t=c.currentTime+delay;
+    const s=c.createBufferSource();s.buffer=this.nb;
+    const f=c.createBiquadFilter();f.type='bandpass';f.frequency.value=1200+Math.random()*4800;f.Q.value=1.3;
+    const g=c.createGain(),a=.12+Math.random()*.45;
+    g.gain.setValueAtTime(a,t);
+    g.gain.exponentialRampToValueAtTime(.001,t+.02+Math.random()*.06);
+    s.connect(f);f.connect(g);g.connect(this.fireG);
+    s.start(t,Math.random()*2,.15);
+  },
+  crack(){
+    clearTimeout(this.t);
+    if(!this.on||document.hidden)return;
+    if(this.fire){
+      const n=Math.random()<.25?2+Math.floor(Math.random()*3):1;
+      for(let i=0;i<n;i++)this.pop(i*.035+Math.random()*.02);
+    }
+    this.t=setTimeout(()=>this.crack(),90+Math.random()*560);
+  },
+  async toggle(){
+    try{
+      if(!this.ctx&&!this.build()){$('sBtn').textContent='⚠️ เบราว์เซอร์ไม่รองรับเสียง';return}
+      const c=this.ctx;
+      if(!this.on){
+        await c.resume();this.on=true;
+        this.master.gain.setTargetAtTime(this.v*.9,c.currentTime,.4);
+        this.crack();
+      }else{
+        this.on=false;clearTimeout(this.t);
+        this.master.gain.setTargetAtTime(0,c.currentTime,.25);
+        setTimeout(()=>{if(!this.on)c.suspend()},1200);
+      }
+      this.ui();
+    }catch(e){$('sBtn').textContent='⚠️ เปิดเสียงไม่สำเร็จ'}
+  },
+  mix(k){
+    this[k]=!this[k];
+    if(this.ctx){const g=k=='fire'?this.fireG:this.windG;g.gain.setTargetAtTime(this[k]?1:0,this.ctx.currentTime,.3)}
+    this.ui();
+  },
+  vol(x){
+    this.v=x/100;
+    if(this.on)this.master.gain.setTargetAtTime(this.v*.9,this.ctx.currentTime,.1);
+  },
+  ui(){
+    const b=$('sBtn');
+    b.textContent=this.on?'🔊 ปิดเสียงแคมป์':'🔇 เปิดเสียงแคมป์';
+    b.classList.toggle('on',this.on);b.setAttribute('aria-pressed',this.on);
+    $('sOpt').classList.toggle('show',this.on);
+    $('sF').classList.toggle('on',this.fire);$('sW').classList.toggle('on',this.wind);
+  }
+};
+// หยุดเสียงชั่วคราวเมื่อสลับแท็บ
+document.addEventListener('visibilitychange',()=>{
+  if(!Snd.ctx||!Snd.on)return;
+  if(document.hidden){clearTimeout(Snd.t);Snd.ctx.suspend()}
+  else{Snd.ctx.resume();Snd.crack()}
+});
+
+/* ================= tick ทุก 5 วินาที ================= */
+function tick(){
+  if(!fetchedAt)return;
+  const ago=Math.round((Date.now()-fetchedAt)/1000);
+  $('age').textContent='อัปเดตค่าล่าสุด '+(ago<60?ago+' วินาที':Math.floor(ago/60)+' นาที')+'ที่แล้ว';
+  const left=Math.max(0,Math.round((nextAt-Date.now())/1000));
+  $('next').textContent='ดึงข้อมูลใหม่ใน '+Math.floor(left/60)+':'+String(left%60).padStart(2,'0')+' นาที';
+  renderCurrent();
+}
+function renderAll(){renderCurrent();renderAdvice();renderChart();renderTable();renderMap();renderShop();tick();map.invalidateSize()}
+
+/* ================= INIT ================= */
+const L_=window.L;
+map=L_.map('map',{scrollWheelZoom:true}).setView([18.95,98.95],8);
+L_.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap'}).addTo(map);
+layerD=L_.layerGroup().addTo(map);layerC=L_.layerGroup().addTo(map);
+resetMap();
+$('dl').innerHTML=DISTRICTS.map(d=>`<option value="${d.n}">`).join('');
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('.tabs button').forEach(x=>x.classList.remove('on'));
+  b.classList.add('on');range=+b.dataset.h;renderChart();});
+document.querySelectorAll('#shopTabs button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('#shopTabs button').forEach(x=>x.classList.remove('on'));
+  b.classList.add('on');shopCat=b.dataset.c;renderShop();});
+document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('[data-s]').forEach(x=>x.classList.remove('on'));
+  b.classList.add('on');sortBy=b.dataset.s;renderTable();});
+addEventListener('resize',()=>map.invalidateSize());
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeAll()});
+newBless();renderShop();renderCart();
+setInterval(tick,5000);
+load();
+</script>
+</body>
+</html>
